@@ -1,0 +1,506 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Reusable Primitives ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+        'uid', 'displayName', 'handle', 'bio', 'location', 'avatarUrl',
+        'coverAccent', 'followersCount', 'followingCount', 'postsCount',
+        'visibility', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'uid', 'displayName', 'handle', 'bio', 'location', 'avatarUrl',
+        'coverAccent', 'followersCount', 'followingCount', 'postsCount',
+        'visibility', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.uid)
+      && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60
+      && data.handle is string && data.handle.size() >= 2 && data.handle.size() <= 40 && data.handle.matches('^[a-zA-Z0-9_.]+$')
+      && data.bio is string && data.bio.size() <= 240
+      && data.location is string && data.location.size() <= 80
+      && data.avatarUrl is string && data.avatarUrl.size() <= 250000
+      && data.coverAccent is string && data.coverAccent.size() <= 32
+      && data.followersCount is number && data.followersCount >= 0
+      && data.followingCount is number && data.followingCount >= 0
+      && data.postsCount is number && data.postsCount >= 0
+      && data.visibility == 'public'
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'playStoreInstalled', 'createdAt', 'updatedAt'])
+      && data.keys().hasOnly(['uid', 'email', 'playStoreInstalled', 'createdAt', 'updatedAt'])
+      && isValidId(data.uid)
+      && data.email is string && data.email.size() <= 160
+      && data.playStoreInstalled is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidFollowEdge(data) {
+      return data.keys().hasAll(['followerId', 'targetUserId', 'targetName', 'targetHandle', 'targetAvatar', 'createdAt'])
+      && data.keys().hasOnly(['followerId', 'targetUserId', 'targetName', 'targetHandle', 'targetAvatar', 'createdAt'])
+      && isValidId(data.followerId)
+      && isValidId(data.targetUserId)
+      && data.targetName is string && data.targetName.size() >= 1 && data.targetName.size() <= 60
+      && data.targetHandle is string && data.targetHandle.size() >= 2 && data.targetHandle.size() <= 40
+      && data.targetAvatar is string && data.targetAvatar.size() <= 250000
+      && data.createdAt is timestamp;
+    }
+
+    function isValidPost(data) {
+      return data.keys().hasAll([
+        'authorId', 'authorName', 'authorHandle', 'authorAvatar', 'kind',
+        'seriesTitle', 'caption', 'location', 'mediaUrl', 'aspectRatio',
+        'likesCount', 'commentsCount', 'sharesCount', 'isMemory',
+        'memoryDateLabel', 'visibility', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'authorId', 'authorName', 'authorHandle', 'authorAvatar', 'kind',
+        'seriesTitle', 'caption', 'location', 'mediaUrl', 'aspectRatio',
+        'likesCount', 'commentsCount', 'sharesCount', 'isMemory',
+        'memoryDateLabel', 'visibility', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.authorId)
+      && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
+      && data.authorHandle is string && data.authorHandle.size() >= 2 && data.authorHandle.size() <= 40
+      && data.authorAvatar is string && data.authorAvatar.size() <= 250000
+      && data.kind in ['photo', 'reel', 'video', 'seeri']
+      && data.seriesTitle is string && data.seriesTitle.size() <= 80
+      && data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 1000
+      && data.location is string && data.location.size() >= 1 && data.location.size() <= 100
+      && data.mediaUrl is string && data.mediaUrl.size() >= 1 && data.mediaUrl.size() <= 250000
+      && data.aspectRatio in ['1:1', '4:3', '9:16']
+      && data.likesCount is number && data.likesCount >= 0
+      && data.commentsCount is number && data.commentsCount >= 0
+      && data.sharesCount is number && data.sharesCount >= 0
+      && data.isMemory is bool
+      && data.memoryDateLabel is string && data.memoryDateLabel.size() <= 40
+      && data.visibility == 'public'
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidPostLike(data) {
+      return data.keys().hasAll(['uid', 'postId', 'createdAt'])
+      && data.keys().hasOnly(['uid', 'postId', 'createdAt'])
+      && isValidId(data.uid)
+      && isValidId(data.postId)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidPostComment(data) {
+      return data.keys().hasAll(['authorId', 'authorName', 'authorAvatar', 'text', 'createdAt'])
+      && data.keys().hasOnly(['authorId', 'authorName', 'authorAvatar', 'text', 'createdAt'])
+      && isValidId(data.authorId)
+      && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
+      && data.authorAvatar is string && data.authorAvatar.size() <= 250000
+      && data.text is string && data.text.size() >= 1 && data.text.size() <= 400
+      && data.createdAt is timestamp;
+    }
+
+    function isValidStory(data) {
+      return data.keys().hasAll([
+        'authorId', 'authorName', 'authorHandle', 'authorAvatar',
+        'caption', 'location', 'mediaUrl', 'likesCount', 'visibility', 'createdAt'
+      ]) && data.keys().hasOnly([
+        'authorId', 'authorName', 'authorHandle', 'authorAvatar',
+        'caption', 'location', 'mediaUrl', 'likesCount', 'visibility', 'createdAt'
+      ])
+      && isValidId(data.authorId)
+      && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
+      && data.authorHandle is string && data.authorHandle.size() >= 2 && data.authorHandle.size() <= 40
+      && data.authorAvatar is string && data.authorAvatar.size() <= 250000
+      && data.caption is string && data.caption.size() >= 1 && data.caption.size() <= 220
+      && data.location is string && data.location.size() <= 80
+      && data.mediaUrl is string && data.mediaUrl.size() >= 1 && data.mediaUrl.size() <= 250000
+      && data.likesCount is number && data.likesCount >= 0
+      && data.visibility == 'public'
+      && data.createdAt is timestamp;
+    }
+
+    function isValidMarketplaceItem(data) {
+      return data.keys().hasAll([
+        'sellerId', 'sellerName', 'sellerHandle', 'sellerAvatar', 'title',
+        'description', 'priceUsd', 'location', 'category', 'imageUrl',
+        'ratingAvg', 'reviewsCount', 'visibility', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'sellerId', 'sellerName', 'sellerHandle', 'sellerAvatar', 'title',
+        'description', 'priceUsd', 'location', 'category', 'imageUrl',
+        'ratingAvg', 'reviewsCount', 'visibility', 'createdAt', 'updatedAt'
+      ])
+      && isValidId(data.sellerId)
+      && data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 60
+      && data.sellerHandle is string && data.sellerHandle.size() >= 2 && data.sellerHandle.size() <= 40
+      && data.sellerAvatar is string && data.sellerAvatar.size() <= 250000
+      && data.title is string && data.title.size() >= 2 && data.title.size() <= 90
+      && data.description is string && data.description.size() >= 4 && data.description.size() <= 600
+      && data.priceUsd is number && data.priceUsd >= 1 && data.priceUsd <= 100000
+      && data.location is string && data.location.size() >= 1 && data.location.size() <= 100
+      && data.category in ['Ceramics', 'Leather', 'Tech', 'Fashion', 'Art']
+      && data.imageUrl is string && data.imageUrl.size() >= 1 && data.imageUrl.size() <= 250000
+      && data.ratingAvg is number && data.ratingAvg >= 0 && data.ratingAvg <= 5
+      && data.reviewsCount is number && data.reviewsCount >= 0
+      && data.visibility == 'public'
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidMarketplaceReview(data) {
+      return data.keys().hasAll(['reviewerId', 'reviewerName', 'reviewerAvatar', 'rating', 'comment', 'createdAt'])
+      && data.keys().hasOnly(['reviewerId', 'reviewerName', 'reviewerAvatar', 'rating', 'comment', 'createdAt'])
+      && isValidId(data.reviewerId)
+      && data.reviewerName is string && data.reviewerName.size() >= 1 && data.reviewerName.size() <= 60
+      && data.reviewerAvatar is string && data.reviewerAvatar.size() <= 250000
+      && data.rating is number && data.rating >= 1 && data.rating <= 5
+      && data.comment is string && data.comment.size() >= 2 && data.comment.size() <= 400
+      && data.createdAt is timestamp;
+    }
+
+    function isValidOrder(data) {
+      return data.keys().hasAll([
+        'buyerId', 'itemId', 'itemTitle', 'sellerId', 'amountUsd',
+        'paymentMethod', 'status', 'createdAt'
+      ]) && data.keys().hasOnly([
+        'buyerId', 'itemId', 'itemTitle', 'sellerId', 'amountUsd',
+        'paymentMethod', 'status', 'createdAt'
+      ])
+      && isValidId(data.buyerId)
+      && isValidId(data.itemId)
+      && data.itemTitle is string && data.itemTitle.size() >= 1 && data.itemTitle.size() <= 90
+      && isValidId(data.sellerId)
+      && data.amountUsd is number && data.amountUsd >= 1 && data.amountUsd <= 100000
+      && data.paymentMethod == 'Google Pay'
+      && data.status == 'paid'
+      && data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+        'recipientId', 'actorId', 'actorName', 'actorAvatar', 'type',
+        'message', 'targetId', 'isRead', 'createdAt'
+      ]) && data.keys().hasOnly([
+        'recipientId', 'actorId', 'actorName', 'actorAvatar', 'type',
+        'message', 'targetId', 'isRead', 'createdAt'
+      ])
+      && isValidId(data.recipientId)
+      && isValidId(data.actorId)
+      && data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 60
+      && data.actorAvatar is string && data.actorAvatar.size() <= 250000
+      && data.type in ['like', 'comment', 'follow', 'review', 'order', 'story']
+      && data.message is string && data.message.size() >= 1 && data.message.size() <= 200
+      && data.targetId is string && data.targetId.size() <= 128
+      && data.isRead is bool
+      && data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Public User Profiles (PII isolated in /private subcollection)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public';
+      allow create: if isOwner(userId)
+        && isVerifiedEmail()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isVerifiedEmail()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'handle', 'bio', 'location', 'avatarUrl',
+            'coverAccent', 'postsCount', 'followingCount', 'updatedAt'
+          ]))
+          ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['followersCount', 'updatedAt'])
+            && incoming().followersCount >= 0
+            && incoming().followersCount <= existing().followersCount + 1
+            && incoming().followersCount >= existing().followersCount - 1)
+        );
+      allow delete: if false;
+
+      // Private PII & Settings
+      match /private/{docId} {
+        allow get: if isOwner(userId) && isValidId(docId);
+        allow list: if isOwner(userId) && existing().uid == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isVerifiedEmail()
+          && isValidId(docId)
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(userId)
+          && isVerifiedEmail()
+          && isValidId(docId)
+          && isValidUserPrivateInfo(incoming())
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'playStoreInstalled', 'updatedAt']);
+        allow delete: if false;
+      }
+
+      // Following Graph Edges
+      match /following/{targetUserId} {
+        allow get: if isOwner(userId) && isValidId(targetUserId);
+        allow list: if isOwner(userId) && existing().followerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isVerifiedEmail()
+          && isValidId(targetUserId)
+          && isValidFollowEdge(incoming())
+          && incoming().followerId == request.auth.uid
+          && incoming().targetUserId == targetUserId
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(userId) && isVerifiedEmail() && isValidId(targetUserId);
+      }
+    }
+
+    // Public Feed Posts, Reels, Videos, Seeri & Memories
+    match /posts/{postId} {
+      allow get: if isValidId(postId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public';
+      allow create: if isSignedIn()
+        && isVerifiedEmail()
+        && isValidId(postId)
+        && isValidPost(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().likesCount == 0
+        && incoming().commentsCount == 0
+        && incoming().sharesCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isVerifiedEmail()
+        && isValidId(postId)
+        && isValidPost(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(existing().authorId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'caption', 'location', 'seriesTitle', 'isMemory', 'memoryDateLabel', 'updatedAt'
+          ]))
+          ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['likesCount', 'updatedAt'])
+            && incoming().likesCount >= 0
+            && incoming().likesCount <= existing().likesCount + 1
+            && incoming().likesCount >= existing().likesCount - 1)
+          ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['commentsCount', 'updatedAt'])
+            && incoming().commentsCount == existing().commentsCount + 1)
+          ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['sharesCount', 'updatedAt'])
+            && incoming().sharesCount == existing().sharesCount + 1)
+        );
+      allow delete: if isSignedIn()
+        && isVerifiedEmail()
+        && isValidId(postId)
+        && isOwner(existing().authorId);
+
+      // Master Gate on Post Likes
+      match /likes/{userId} {
+        allow get: if isValidId(postId) && isValidId(userId) && isOwner(userId);
+        allow list: if isSignedIn() && existing().uid == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isVerifiedEmail()
+          && isValidId(postId)
+          && isValidId(userId)
+          && isValidPostLike(incoming())
+          && incoming().uid == request.auth.uid
+          && incoming().postId == postId
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/posts/$(postId));
+        allow update: if false;
+        allow delete: if isOwner(userId)
+          && isVerifiedEmail()
+          && isValidId(postId)
+          && isValidId(userId)
+          && exists(/databases/$(database)/documents/posts/$(postId));
+      }
+
+      // Master Gate on Post Comments
+      match /comments/{commentId} {
+        allow get: if isValidId(postId) && isValidId(commentId)
+          && get(/databases/$(database)/documents/posts/$(postId)).data.visibility == 'public';
+        allow list: if isValidId(postId)
+          && get(/databases/$(database)/documents/posts/$(postId)).data.visibility == 'public'
+          && existing().authorId is string;
+        allow create: if isSignedIn()
+          && isVerifiedEmail()
+          && isValidId(postId)
+          && isValidId(commentId)
+          && isValidPostComment(incoming())
+          && incoming().authorId == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/posts/$(postId));
+        allow update: if false;
+        allow delete: if isSignedIn()
+          && isVerifiedEmail()
+          && isValidId(postId)
+          && isValidId(commentId)
+          && isOwner(existing().authorId);
+      }
+    }
+
+    // Stories ("Add to Storey")
+    match /stories/{storyId} {
+      allow get: if isValidId(storyId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public';
+      allow create: if isSignedIn()
+        && isVerifiedEmail()
+        && isValidId(storyId)
+        && isValidStory(incoming())
+        && incoming().authorId == request.auth.uid
+        && incoming().likesCount == 0
+        && incoming().createdAt == request.time;
+      allow update: if isSignedIn()
+        && isVerifiedEmail()
+        && isValidId(storyId)
+        && isValidStory(incoming())
+        && incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['likesCount'])
+        && incoming().likesCount == existing().likesCount + 1;
+      allow delete: if isSignedIn()
+        && isVerifiedEmail()
+        && isValidId(storyId)
+        && isOwner(existing().authorId);
+    }
+
+    // Marketplace Listings
+    match /marketplaceItems/{itemId} {
+      allow get: if isValidId(itemId) && existing().visibility == 'public';
+      allow list: if existing().visibility == 'public';
+      allow create: if isSignedIn()
+        && isVerifiedEmail()
+        && isValidId(itemId)
+        && isValidMarketplaceItem(incoming())
+        && incoming().sellerId == request.auth.uid
+        && incoming().reviewsCount == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isVerifiedEmail()
+        && isValidId(itemId)
+        && isValidMarketplaceItem(incoming())
+        && incoming().sellerId == existing().sellerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isOwner(existing().sellerId) && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'description', 'priceUsd', 'location', 'category', 'updatedAt'
+          ]))
+          ||
+          (incoming().diff(existing()).affectedKeys().hasOnly(['ratingAvg', 'reviewsCount', 'updatedAt'])
+            && incoming().reviewsCount == existing().reviewsCount + 1)
+        );
+      allow delete: if isSignedIn()
+        && isVerifiedEmail()
+        && isValidId(itemId)
+        && isOwner(existing().sellerId);
+
+      // Master Gate on Marketplace Reviews
+      match /reviews/{reviewId} {
+        allow get: if isValidId(itemId) && isValidId(reviewId)
+          && get(/databases/$(database)/documents/marketplaceItems/$(itemId)).data.visibility == 'public';
+        allow list: if isValidId(itemId)
+          && get(/databases/$(database)/documents/marketplaceItems/$(itemId)).data.visibility == 'public'
+          && existing().reviewerId is string;
+        allow create: if isSignedIn()
+          && isVerifiedEmail()
+          && isValidId(itemId)
+          && isValidId(reviewId)
+          && isValidMarketplaceReview(incoming())
+          && incoming().reviewerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/marketplaceItems/$(itemId));
+        allow update: if false;
+        allow delete: if isSignedIn()
+          && isVerifiedEmail()
+          && isValidId(itemId)
+          && isValidId(reviewId)
+          && isOwner(existing().reviewerId);
+      }
+    }
+
+    // Google Pay Marketplace Orders (Buyer-Scoped)
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) && existing().buyerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().buyerId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isVerifiedEmail()
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().buyerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // User Notifications (Recipient-Scoped)
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && existing().recipientId == request.auth.uid;
+      allow list: if isSignedIn() && existing().recipientId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isVerifiedEmail()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && incoming().actorId == request.auth.uid
+        && incoming().isRead == false
+        && incoming().createdAt == request.time;
+      allow update: if isSignedIn()
+        && isVerifiedEmail()
+        && isValidId(notificationId)
+        && isValidNotification(incoming())
+        && existing().recipientId == request.auth.uid
+        && incoming().recipientId == existing().recipientId
+        && incoming().actorId == existing().actorId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isSignedIn()
+        && isVerifiedEmail()
+        && isValidId(notificationId)
+        && existing().recipientId == request.auth.uid;
+    }
+  }
+}

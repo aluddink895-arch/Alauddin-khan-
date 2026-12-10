@@ -1,0 +1,236 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Public Sultagram creator and friend profile without PII.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "handle": { "type": "string", "minLength": 2, "maxLength": 40, "pattern": "^[a-zA-Z0-9_.]+$" },
+        "bio": { "type": "string", "maxLength": 240 },
+        "location": { "type": "string", "maxLength": 80 },
+        "avatarUrl": { "type": "string", "maxLength": 250000 },
+        "coverAccent": { "type": "string", "maxLength": 32 },
+        "followersCount": { "type": "number" },
+        "followingCount": { "type": "number" },
+        "postsCount": { "type": "number" },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "handle", "bio", "location", "avatarUrl", "coverAccent", "followersCount", "followingCount", "postsCount", "visibility", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated private PII and account settings for the user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "playStoreInstalled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "playStoreInstalled", "createdAt", "updatedAt"]
+    },
+    "FollowEdge": {
+      "title": "FollowEdge",
+      "description": "Following relationship edge stored under follower user.",
+      "type": "object",
+      "properties": {
+        "followerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "targetHandle": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "targetAvatar": { "type": "string", "maxLength": 250000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["followerId", "targetUserId", "targetName", "targetHandle", "targetAvatar", "createdAt"]
+    },
+    "Post": {
+      "title": "Post",
+      "description": "Location-based photo, interactive reel, video, or Seeri series episode.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "authorHandle": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "authorAvatar": { "type": "string", "maxLength": 250000 },
+        "kind": { "type": "string", "enum": ["photo", "reel", "video", "seeri"] },
+        "seriesTitle": { "type": "string", "maxLength": 80 },
+        "caption": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "mediaUrl": { "type": "string", "minLength": 1, "maxLength": 250000 },
+        "aspectRatio": { "type": "string", "enum": ["1:1", "4:3", "9:16"] },
+        "likesCount": { "type": "number" },
+        "commentsCount": { "type": "number" },
+        "sharesCount": { "type": "number" },
+        "isMemory": { "type": "boolean" },
+        "memoryDateLabel": { "type": "string", "maxLength": 40 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "authorHandle", "authorAvatar", "kind", "seriesTitle", "caption", "location", "mediaUrl", "aspectRatio", "likesCount", "commentsCount", "sharesCount", "isMemory", "memoryDateLabel", "visibility", "createdAt", "updatedAt"]
+    },
+    "PostLike": {
+      "title": "PostLike",
+      "description": "Per-user like document for a post or reel.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "postId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "postId", "createdAt"]
+    },
+    "PostComment": {
+      "title": "PostComment",
+      "description": "User comment on a post, reel, video, or Seeri episode.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "authorAvatar": { "type": "string", "maxLength": 250000 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "authorAvatar", "text", "createdAt"]
+    },
+    "Story": {
+      "title": "Story",
+      "description": "Ephemeral story card added via Add to Storey.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "authorHandle": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "authorAvatar": { "type": "string", "maxLength": 250000 },
+        "caption": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "location": { "type": "string", "maxLength": 80 },
+        "mediaUrl": { "type": "string", "minLength": 1, "maxLength": 250000 },
+        "likesCount": { "type": "number" },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["authorId", "authorName", "authorHandle", "authorAvatar", "caption", "location", "mediaUrl", "likesCount", "visibility", "createdAt"]
+    },
+    "MarketplaceItem": {
+      "title": "MarketplaceItem",
+      "description": "Local Marketplace product listing with location, rating, and Google Pay checkout.",
+      "type": "object",
+      "properties": {
+        "sellerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "sellerName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "sellerHandle": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "sellerAvatar": { "type": "string", "maxLength": 250000 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 90 },
+        "description": { "type": "string", "minLength": 4, "maxLength": 600 },
+        "priceUsd": { "type": "number" },
+        "location": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "enum": ["Ceramics", "Leather", "Tech", "Fashion", "Art"] },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 250000 },
+        "ratingAvg": { "type": "number" },
+        "reviewsCount": { "type": "number" },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerId", "sellerName", "sellerHandle", "sellerAvatar", "title", "description", "priceUsd", "location", "category", "imageUrl", "ratingAvg", "reviewsCount", "visibility", "createdAt", "updatedAt"]
+    },
+    "MarketplaceReview": {
+      "title": "MarketplaceReview",
+      "description": "Verified buyer or community review on a Marketplace listing.",
+      "type": "object",
+      "properties": {
+        "reviewerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reviewerName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "reviewerAvatar": { "type": "string", "maxLength": 250000 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "minLength": 2, "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reviewerId", "reviewerName", "reviewerAvatar", "rating", "comment", "createdAt"]
+    },
+    "MarketplaceOrder": {
+      "title": "MarketplaceOrder",
+      "description": "Google Pay checkout receipt for a Marketplace purchase.",
+      "type": "object",
+      "properties": {
+        "buyerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "itemTitle": { "type": "string", "minLength": 1, "maxLength": 90 },
+        "sellerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "amountUsd": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["Google Pay"] },
+        "status": { "type": "string", "enum": ["paid"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["buyerId", "itemId", "itemTitle", "sellerId", "amountUsd", "paymentMethod", "status", "createdAt"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "Activity notification for likes, comments, follows, reviews, or orders.",
+      "type": "object",
+      "properties": {
+        "recipientId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "actorAvatar": { "type": "string", "maxLength": 250000 },
+        "type": { "type": "string", "enum": ["like", "comment", "follow", "review", "order", "story"] },
+        "message": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recipientId", "actorId", "actorName", "actorAvatar", "type", "message", "targetId", "isRead", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Public creator profiles and friend discovery records."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Private user account metadata isolated from public profile reads."
+    },
+    "/users/{userId}/following/{targetUserId}": {
+      "schema": { "$ref": "#/entities/FollowEdge" },
+      "description": "Following graph edges owned by the follower."
+    },
+    "/posts/{postId}": {
+      "schema": { "$ref": "#/entities/Post" },
+      "description": "Public location-based posts, reels, videos, Seeri episodes, and memories."
+    },
+    "/posts/{postId}/likes/{userId}": {
+      "schema": { "$ref": "#/entities/PostLike" },
+      "description": "Per-user likes on a post or reel."
+    },
+    "/posts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/PostComment" },
+      "description": "Comments attached to a post or reel."
+    },
+    "/stories/{storyId}": {
+      "schema": { "$ref": "#/entities/Story" },
+      "description": "User stories created via Add to Storey."
+    },
+    "/marketplaceItems/{itemId}": {
+      "schema": { "$ref": "#/entities/MarketplaceItem" },
+      "description": "Marketplace listings with pricing, location, and Google Pay checkout."
+    },
+    "/marketplaceItems/{itemId}/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/MarketplaceReview" },
+      "description": "Community reviews and star ratings on Marketplace items."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/MarketplaceOrder" },
+      "description": "Private Google Pay purchase receipts owned by the buyer."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User-scoped activity notifications."
+    }
+  }
+}

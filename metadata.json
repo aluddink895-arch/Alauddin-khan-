@@ -1,0 +1,6 @@
+{
+  "name": "Sultagram",
+  "description": "Location-based social photography, interactive reels, Seeri video series, friends, Marketplace with Google Pay, and memories.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
